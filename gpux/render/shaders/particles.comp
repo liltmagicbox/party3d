@@ -1,0 +1,51 @@
+// One thread per particle. Dead particles are reborn at the emitter.
+layout(local_size_x = 256) in;
+
+uint hash(uint x) {
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+float rand(inout uint s) { s = hash(s); return float(s) / 4294967295.0; }
+
+const int EFFECT_NONE = 0;
+const int EFFECT_SWIRL = 1;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(size_effect.w)) return;
+    Particle p = particles[i];
+    float dt = dir_dt.w;
+    vec3 origin = origin_spread.xyz;
+    vec3 dir = normalize(dir_dt.xyz);
+
+    p.pos_age.w += dt;
+    if (p.pos_age.w >= p.vel_life.w && p.pos_age.w >= 0.0) {
+        // Rebirth: random direction inside the cone around `dir`.
+        uint s = hash(i * 9781u + hash(floatBitsToUint(gravity_time.w)));
+        float cos_t = mix(cos(origin_spread.w), 1.0, rand(s));
+        float sin_t = sqrt(max(0.0, 1.0 - cos_t * cos_t));
+        float phi = 6.2831853 * rand(s);
+        vec3 helper = abs(dir.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0);
+        vec3 t1 = normalize(cross(dir, helper));
+        vec3 t2 = cross(dir, t1);
+        vec3 d = dir * cos_t + (t1 * cos(phi) + t2 * sin(phi)) * sin_t;
+        float speed = mix(speed_life.x, speed_life.y, rand(s));
+        float life = mix(speed_life.z, speed_life.w, rand(s));
+        float age = min(p.pos_age.w - p.vel_life.w, life * 0.5);
+        p.pos_age = vec4(origin + d * speed * age, age);
+        p.vel_life = vec4(d * speed, life);
+    } else if (p.pos_age.w >= 0.0) {
+        vec3 v = p.vel_life.xyz + gravity_time.xyz * dt;
+        if (int(size_effect.z) == EFFECT_SWIRL) {
+            // A GPU-only extra: particles circle the emitter axis.
+            vec3 r = p.pos_age.xyz - origin;
+            vec3 radial = r - dir * dot(r, dir);
+            v += cross(dir, radial) * 3.0 * dt - radial * 0.8 * dt;
+        }
+        p.vel_life.xyz = v;
+        p.pos_age.xyz += v * dt;
+    }
+    particles[i] = p;
+}

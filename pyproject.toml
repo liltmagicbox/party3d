@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpux"
+version = "0.1.0"
+description = "Small Python GPU interface (glfw + PyOpenGL + NumPy), GL first, Vulkan-ready, with an engine-neutral scene"
+requires-python = ">=3.10"
+dependencies = ["numpy", "PyOpenGL", "glfw"]
+
+[project.optional-dependencies]
+test = ["pytest", "lupa"]
+
+[tool.setuptools.packages.find]
+include = ["gpux*"]
+
+[tool.setuptools.package-data]
+"gpux.render" = ["shaders/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
